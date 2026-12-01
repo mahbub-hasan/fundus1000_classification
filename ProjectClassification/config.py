@@ -1,5 +1,6 @@
 import os
 import numpy as np
+import pandas as pd
 import zipfile
 import torch
 import random
@@ -11,11 +12,13 @@ WORK_PATH = os.environ.get("WORKING_DIR", "") # DRIVE LOCATION WHERE IMAGES (PRE
 LOCAL_PATH = os.environ.get("LOCAL_DIR", "/content/sample_data") # SHARED LOCATION IN COLAB
 CACHE_PATH = f"{LOCAL_PATH}/cache"
 FIGURE_PATH = f"{WORK_PATH}/figures"
+DATA_EXTRACT = f"{LOCAL_PATH}/data"
 
 
 # Image Config
+IMG_EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
 IMG_SIZE = 512
-FOV_RADIUS = 12
+FOV_RADIUS = 0.46
 BG_THRESHOLD = 12
 PHASH_GROUP_DIST = 8
 PHASH_REVIEW_DIST = 20
@@ -31,6 +34,8 @@ random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
 
+# PLOT CONFIG
+BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
 def set_config():
     for d in (WORK_PATH, CACHE_PATH, FIGURE_PATH):
         os.makedirs(d, exist_ok=True)
@@ -38,12 +43,46 @@ def set_config():
     plt.rcParams.update({"figure.dpi": 100, "savefig.dpi": 300, "savefig.bbox": "tight",
                          "axes.spines.top": False, "axes.spines.right": False,
                          "axes.grid": True, "grid.color": "#e4e3df", "axes.axisbelow": True})
-    BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
+
 
 def save_figure(fig, name):
     fig.savefig(f"{FIGURE_PATH}/{name}.png")
     fig.savefig(f"{FIGURE_PATH}/{name}.pdf")
     plt.show()
+
+def upzip_file():
+    if os.path.isdir(DATA_EXTRACT):
+        with zipfile.ZipFile(ZIP_PATH, "r") as z:
+            z.extractall(DATA_EXTRACT)
+
+def get_data_root():
+    def n_class_dirs(p):
+        return sum(os.path.isdir(os.path.join(p, d)) and not d.startwith(("__MACOSX",".")) for d in os.listdir(p))
+    candidates = [r for r, ds, _ in os.walk(DATA_EXTRACT) if "__MACOSX" not in r]
+    DATA_ROOT = max(candidates, key=n_class_dirs)
+    print(f"DATA_ROOT: {DATA_ROOT}")
+    return DATA_ROOT
+
+def image_to_CSV(data_root):
+    rows = []
+    for cls in os.listdir(data_root):
+        d = os.path.join(data_root, cls)
+        if not os.path.isdir(d) or cls.startwith(("__MACOSX",".")):
+            continue
+        for f in sorted(os.listdir(d)):
+            if not f.startswith(".") and f.lower().endswith(IMG_EXTS):
+                rows.append({"filepath": f"{cls}/{f}", "class_name": cls})
+    df = pd.DataFrame(data=rows) # store row information (image path and class name)
+    # add labels
+    def class_sort_key(name):
+        a, b = name.split(".")[2]
+        return int(a), int(b) if b.isdigit() else 0
+
+    IMG_CLASSES = sorted(df.class_name.unique(), key=class_sort_key)
+    df['label'] = df.class_name.map({c: i for i, c in enumerate(IMG_CLASSES)})
+    df = df.sort_values(["label", "filepath"]).reset_index(drop=True)
+    return df
+
 
 
 
