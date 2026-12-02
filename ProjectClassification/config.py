@@ -11,11 +11,13 @@ ZIP_PATH = os.environ.get("ZIP_PATH", "") # ORIGINAL IMAGE DIR (WHERE ZIP FILE L
 WORK_PATH = os.environ.get("WORKING_DIR", "") # DRIVE LOCATION WHERE IMAGES (PREPROCESSED), FIGURES ARE STORED
 LOCAL_PATH = os.environ.get("LOCAL_DIR", "/content/sample_data") # SHARED LOCATION IN COLAB
 CACHE_PATH = f"{LOCAL_PATH}/cache"
+CACHE_ZIP_PATH = f"{WORK_PATH}/cache_img_512.zip"
 FIGURE_PATH = f"{WORK_PATH}/figures"
 DATA_EXTRACT = f"{LOCAL_PATH}/data"
 
 
 # Image Config
+METHODS = ("none", "clahe", "graham")
 IMG_EXTS = (".jpg", ".jpeg", ".png", ".tif", ".tiff")
 IMG_SIZE = 512
 FOV_RADIUS = 0.46
@@ -23,6 +25,8 @@ BG_THRESHOLD = 12
 PHASH_GROUP_DIST = 8
 PHASH_REVIEW_DIST = 20
 HEAD_MIN, TAIL_MAX = 40, 14
+CLASSES = 39
+IMAGENET_MEAN, IMAGENET_STD = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
 
 # Fold Config
 TEST_FOLD = 5
@@ -54,6 +58,7 @@ def upzip_file():
     if os.path.isdir(DATA_EXTRACT):
         with zipfile.ZipFile(ZIP_PATH, "r") as z:
             z.extractall(DATA_EXTRACT)
+
 
 def get_data_root():
     def n_class_dirs(p):

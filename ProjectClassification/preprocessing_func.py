@@ -1,13 +1,15 @@
 import cv2
 import numpy as np
-from config import BG_THRESHOLD, FOV_RADIUS, IMG_SIZE
+import os
+import shutil
+import zipfile
+from config import BG_THRESHOLD, FOV_RADIUS, IMG_SIZE, CACHE_ZIP_PATH, CACHE_PATH, METHODS
 
 def read_img(filepath):
     img = cv2.imread(filepath, cv2.IMREAD_COLOR)
     if img is None:
         return IOError(filepath)
     return img
-
 
 def remove_white_bands(img, frac: float = 0.5):
     white = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY) > 245
@@ -48,9 +50,37 @@ def enhance(img, method, mask):
         den = cv2.GaussianBlur(mask, (0, 0), sigma)[..., None]
         bg = np.clip(num/ np.maximum(den, 1e-3), 0, 255).astype(np.uint8)
         return cv2.addWeighted(img, 4, bg, -4, 128)
+    return None
+
 
 def preprocess(img, method="None", size=IMG_SIZE):
     img = pad_to_square(crop_to_retina(remove_white_bands(img)))
     img = cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)
     mask = fov_mask(img)
     return enhance(img, method, mask) * mask[...,None]
+
+def cache_path(filepath, method):
+    return os.path.join(CACHE_PATH, method, os.path.splitext(filepath)[0]+".png")
+
+def upload_to_cache_zip():
+    if os.path.exists(CACHE_ZIP_PATH):
+        return
+    shutil.make_archive(CACHE_ZIP_PATH[:-4], "zip", CACHE_PATH)
+    print(f"Save cache to {CACHE_ZIP_PATH}")
+
+def store_in_cache(filepath):
+    if os.path.exists(cache_path(filepath.iloc[-1], "clahe")):
+        print(f"Cache file already exists, skip upload")
+        return
+    if not os.path.exists(cache_path(filepath.iloc[-1], "clahe")) and os.path.exists(CACHE_ZIP_PATH):
+        print(f"Restoring cache from Drive...")
+        with zipfile.ZipFile(CACHE_ZIP_PATH, "r") as z:
+            z.extractall(CACHE_PATH)
+        return
+    img = read_img(os.path.join(CACHE_PATH, filepath))
+    for m in METHODS:
+        out = cache_path(filepath, m)
+        if not os.path.exists(out):
+            os.makedirs(os.path.dirname(out), exist_ok=True)
+            cv2.imwrite(out, preprocess(img, m))
+    upload_to_cache_zip()
