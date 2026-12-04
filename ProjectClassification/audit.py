@@ -74,7 +74,7 @@ def duplicate_groups(audit_df, duplicate_df):
 def audit_and_duplicate(df):
     with ThreadPoolExecutor(os.cpu_count()) as ex:
         recs = list(tqdm(ex.map(audit_img, df.filepath), total=len(df), desc="Auditing..."))
-    audit_df = pd.concat([df, pd.DataFrame(recs)])
+    audit_df = pd.concat([df, pd.DataFrame(recs)], axis=1)
     dup_df = find_duplicate(audit_df)
     audit_group = duplicate_groups(audit_df, dup_df)
     return audit_group
