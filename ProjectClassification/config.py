@@ -83,7 +83,7 @@ def image_to_CSV(data_root):
     df = pd.DataFrame(data=rows) # store row information (image path and class name)
     # add labels
     def class_sort_key(name):
-        a, b = name.split(".")[2]
+        a, b = name.split(".")[:2]
         return int(a), int(b) if b.isdigit() else 0
 
     IMG_CLASSES = sorted(df.class_name.unique(), key=class_sort_key)
