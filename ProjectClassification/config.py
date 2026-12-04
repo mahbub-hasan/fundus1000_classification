@@ -44,7 +44,7 @@ torch.manual_seed(SEED)
 # PLOT CONFIG
 BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
 def set_config():
-    for d in (WORK_PATH, CACHE_PATH, FIGURE_PATH):
+    for d in (WORK_PATH, CACHE_PATH, FIGURE_PATH, DATA_EXTRACT):
         os.makedirs(d, exist_ok=True)
 
     plt.rcParams.update({"figure.dpi": 100, "savefig.dpi": 300, "savefig.bbox": "tight",
@@ -57,7 +57,7 @@ def save_figure(fig, name):
     fig.savefig(f"{FIGURE_PATH}/{name}.pdf")
     plt.show()
 
-def upzip_file():
+def unzip_file():
     if os.path.isdir(DATA_EXTRACT):
         with zipfile.ZipFile(ZIP_PATH, "r") as z:
             z.extractall(DATA_EXTRACT)
@@ -91,6 +91,9 @@ def image_to_CSV(data_root):
     df = df.sort_values(["label", "filepath"]).reset_index(drop=True)
     return df
 
-
+def set_configuration():
+    set_config()
+    unzip_file()
+    df = image_to_CSV(get_data_root())
 
 

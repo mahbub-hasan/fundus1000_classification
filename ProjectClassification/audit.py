@@ -1,4 +1,7 @@
 import os
+from concurrent.futures.thread import ThreadPoolExecutor
+from tqdm import tqdm
+
 from PIL import Image
 import imagehash
 import hashlib
@@ -68,4 +71,10 @@ def duplicate_groups(audit_df, duplicate_df):
 
     return audit_df
 
-
+def audit_and_duplicate(df):
+    with ThreadPoolExecutor(os.cpu_count()) as ex:
+        recs = list(tqdm(ex.map(audit_img, df.filepath), total=len(df), desc="Auditing..."))
+    audit_df = pd.concat([df, pd.DataFrame(recs)])
+    dup_df = find_duplicate(audit_df)
+    audit_group = duplicate_groups(audit_df, dup_df)
+    return audit_group
