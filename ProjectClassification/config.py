@@ -7,8 +7,8 @@ import random
 import matplotlib.pyplot as plt
 
 # Path configuration
-ZIP_PATH = os.environ.get("ZIP_PATH", "") # ORIGINAL IMAGE DIR (WHERE ZIP FILE LOCATED)
-WORK_PATH = os.environ.get("WORKING_DIR", "") # DRIVE LOCATION WHERE IMAGES (PREPROCESSED), FIGURES ARE STORED
+ZIP_PATH = os.environ.get("ZIP_PATH", "/content/drive/MyDrive/Datasets/Unet_Transformer/dataset/Classification/1000images.zip") # ORIGINAL IMAGE DIR (WHERE ZIP FILE LOCATED)
+WORK_PATH = os.environ.get("WORKING_DIR", "/content/drive/MyDrive/Datasets/Unet_Transformer/dataset/Classification/WorkingDir") # DRIVE LOCATION WHERE IMAGES (PREPROCESSED), FIGURES ARE STORED
 LOCAL_PATH = os.environ.get("LOCAL_DIR", "/content/sample_data") # SHARED LOCATION IN COLAB
 CACHE_PATH = f"{LOCAL_PATH}/cache"
 CACHE_ZIP_PATH = f"{WORK_PATH}/cache_img_512.zip"
