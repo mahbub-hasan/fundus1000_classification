@@ -94,6 +94,7 @@ def image_to_CSV(data_root):
 def set_configuration():
     set_config()
     unzip_file()
-    df = image_to_CSV(get_data_root())
+    return image_to_CSV(get_data_root())
+
 
 
