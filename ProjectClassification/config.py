@@ -75,7 +75,7 @@ def image_to_CSV(data_root):
     rows = []
     for cls in os.listdir(data_root):
         d = os.path.join(data_root, cls)
-        if not os.path.isdir(d) or cls.startwith(("__MACOSX",".")):
+        if not os.path.isdir(d) or cls.startswith(("__MACOSX",".")):
             continue
         for f in sorted(os.listdir(d)):
             if not f.startswith(".") and f.lower().endswith(IMG_EXTS):
