@@ -16,7 +16,7 @@ def retina_brightness_contrast(img, limit=0.1, p=0.5):
     alpha = 1 + random.uniform(-limit, limit)
     beta = random.uniform(-limit, limit) * 255
     mean = img[fg].mean()
-    out = np.clip((img.asytpe(np.float32) - mean) * alpha + mean + beta, 0, 255)
+    out = np.clip((img.astype(np.float32) - mean) * alpha + mean + beta, 0, 255)
     out[~fg] = 0
     return out
 
