@@ -35,7 +35,7 @@ def fov_mask(img):
     mask = np.zeros((size, size), dtype=np.uint8)
     cv2.circle(mask, (size//2, size//2), int(size * FOV_RADIUS), 1, -1)
     mask &= (cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)> BG_THRESHOLD).astype(np.uint8)
-    return cv2.erode(mask, np.ones((5, 5)), np.uint8)
+    return cv2.erode(mask, np.ones((5, 5), dtype=np.uint8))
 
 def enhance(img, method, mask):
     if method == "none":
