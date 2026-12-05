@@ -69,10 +69,10 @@ def upload_to_cache_zip():
     print(f"Save cache to {CACHE_ZIP_PATH}")
 
 def store_in_cache(filepath):
-    if os.path.exists(cache_path(filepath.iloc[-1], "clahe")):
+    if os.path.exists(cache_path(filepath, "clahe")):
         print(f"Cache file already exists, skip upload")
         return
-    if not os.path.exists(cache_path(filepath.iloc[-1], "clahe")) and os.path.exists(CACHE_ZIP_PATH):
+    if not os.path.exists(cache_path(filepath, "clahe")) and os.path.exists(CACHE_ZIP_PATH):
         print(f"Restoring cache from Drive...")
         with zipfile.ZipFile(CACHE_ZIP_PATH, "r") as z:
             z.extractall(CACHE_PATH)
