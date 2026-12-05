@@ -50,7 +50,6 @@ def make_sampler(labels, power=0.5, seed=SEED):
 def seed_worker(_):
     s = torch.initial_seed() % 2 ** 32
     np.random.seed(s)
-    random.seed(s)
 
 
 def class_weight(labels, n_classes, mode="inv_sqrt"):
