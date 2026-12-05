@@ -65,6 +65,7 @@ def cache_path(filepath, method):
 
 def upload_to_cache_zip():
     if os.path.exists(CACHE_ZIP_PATH):
+        print(f"Cache Zip file already exists...")
         return
     shutil.make_archive(CACHE_ZIP_PATH[:-4], "zip", CACHE_PATH)
     print(f"Save cache to {CACHE_ZIP_PATH}")
@@ -99,4 +100,3 @@ def store_in_cache(filepath):
         if not os.path.exists(out):
             os.makedirs(os.path.dirname(out), exist_ok=True)
             cv2.imwrite(out, preprocess(img, m))
-    upload_to_cache_zip()
