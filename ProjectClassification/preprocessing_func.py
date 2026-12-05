@@ -69,15 +69,21 @@ def upload_to_cache_zip():
     shutil.make_archive(CACHE_ZIP_PATH[:-4], "zip", CACHE_PATH)
     print(f"Save cache to {CACHE_ZIP_PATH}")
 
-def store_in_cache(filepath):
-    if os.path.exists(cache_path(filepath, "clahe")):
+def check_cache_file(df):
+    if os.path.exists(cache_path(df.filepath.iloc[-1], "clahe")):
         print(f"Cache file already exists, skip upload")
-        return
-    if not os.path.exists(cache_path(filepath, "clahe")) and os.path.exists(CACHE_ZIP_PATH):
+        return True
+    return False
+
+def restore_from_cacheZip(df):
+    if not os.path.exists(cache_path(df.filepath.iloc[-1], "clahe")) and os.path.exists(CACHE_ZIP_PATH):
         print(f"Restoring cache from Drive...")
         with zipfile.ZipFile(CACHE_ZIP_PATH, "r") as z:
             z.extractall(CACHE_PATH)
-        return
+        return True
+    return False
+
+def store_in_cache(filepath):
     img = read_img(os.path.join(get_data_root(), filepath))
     for m in METHODS:
         out = cache_path(filepath, m)
