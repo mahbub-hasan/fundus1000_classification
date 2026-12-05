@@ -68,7 +68,6 @@ def get_data_root():
         return sum(os.path.isdir(os.path.join(p, d)) and not d.startswith(("__MACOSX",".")) for d in os.listdir(p))
     candidates = [r for r, ds, _ in os.walk(DATA_EXTRACT) if "__MACOSX" not in r]
     DATA_ROOT = max(candidates, key=n_class_dirs)
-    print(f"DATA_ROOT: {DATA_ROOT}")
     return DATA_ROOT
 
 def image_to_CSV(data_root):

@@ -3,7 +3,8 @@ import numpy as np
 import os
 import shutil
 import zipfile
-from config import BG_THRESHOLD, FOV_RADIUS, IMG_SIZE, CACHE_ZIP_PATH, CACHE_PATH, METHODS
+from config import BG_THRESHOLD, FOV_RADIUS, IMG_SIZE, CACHE_ZIP_PATH, CACHE_PATH, METHODS, get_data_root
+
 
 def read_img(filepath):
     img = cv2.imread(filepath, cv2.IMREAD_COLOR)
@@ -77,7 +78,7 @@ def store_in_cache(filepath):
         with zipfile.ZipFile(CACHE_ZIP_PATH, "r") as z:
             z.extractall(CACHE_PATH)
         return
-    img = read_img(os.path.join(CACHE_PATH, filepath))
+    img = read_img(os.path.join(get_data_root(), filepath))
     for m in METHODS:
         out = cache_path(filepath, m)
         if not os.path.exists(out):
