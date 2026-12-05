@@ -70,7 +70,7 @@ def build_loader(fold, split_df, method="clahe", size=IMG_SIZE, batch_size = BAT
         "train": DataLoader(FundusDataset(tr, method, get_transforms(True, size), train=True), sampler=smp, shuffle=smp is None, drop_last=True, generator=torch.Generator().manual_seed(SEED + fold), **kw),
         "inner_valid": DataLoader(FundusDataset(iv, method, get_transforms(False, size)), shuffle=False, **kw),
         "valid": DataLoader(FundusDataset(va, method, get_transforms(False, size)), shuffle=False, **kw),
-        "class_weight": class_weight(tr.label.to_numpy(), len(CLASSES), weight_mode),
+        "class_weight": class_weight(tr.label.to_numpy(), CLASSES, weight_mode),
         "frames": {"train": tr, "inner_valid": iv, "valid": va}
     }
 
