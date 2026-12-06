@@ -6,7 +6,7 @@ import torch.nn as nn
 from config import CLASSES, USE_PRETRAINED_MODEL, MODEL_SPECS, hf_login
 
 
-def build_model(model_name, number_of_classes, pretrained=None):
+def build_model(model_name, number_of_classes=39, pretrained=None):
     n_classes = number_of_classes or CLASSES
     pretrained = USE_PRETRAINED_MODEL if pretrained is None else False
     model_specs = MODEL_SPECS[model_name]
