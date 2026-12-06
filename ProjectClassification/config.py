@@ -67,6 +67,18 @@ def get_device_info():
 def get_autocast():
     return torch.autocast(device_type="cuda", dtype=get_device_info(), enabled=DEVICE.type == "cuda")
 
+def hf_login():
+    try:
+        from google.colab import userdata
+        token = userdata.get("HF_TOKEN")
+    except Exception:
+        token = os.environ.get("HF_TOKEN")
+    if token:
+        from huggingface_hub import login
+        login(token=token, add_to_git_credential=False)
+
+
+
 # PLOT CONFIG
 BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
 def set_config():
