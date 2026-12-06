@@ -27,6 +27,9 @@ def build_model(model_name, number_of_classes=39, pretrained=None):
     nn.init.trunc_normal_(model.head.weight, std=2e-5)
     return model
 
+def compute_accuracy(y, p):
+    pass
+
 def quick_check():
     for name in MODEL_SPECS:
         m = build_model(name, pretrained=True)
