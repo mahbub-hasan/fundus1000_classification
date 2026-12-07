@@ -22,7 +22,7 @@ def preprocessing_service():
                 list(tqdm(ext.map(store_in_cache, split_df.filepath), total=len(split_df), desc="PreProcessing"))
     upload_to_cache_zip()
 
-    counts = split_df.class_name.value_counts().rename_axis("class_name").reset_index(names="count")
+    counts = split_df.class_name.value_counts().rename_axis("class_name").reset_index(name="count")
     counts["group"] = np.where(counts["count"] >= HEAD_MIN, "head", np.where(counts["count"] <= TAIL_MAX, "tail", "medium"))
     split_df = split_df.marge(counts[["class_name", "group"]], on="class_name")
     split_df.to_csv(f"{WORK_PATH}/split.csv", index=False)
