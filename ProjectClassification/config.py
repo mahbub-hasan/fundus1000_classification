@@ -34,15 +34,29 @@ N_FOLDS = 5
 
 # Model Config
 BATCH_SIZE = 16
+CLASS_GROUP = (pd.read_csv(f"{WORK_PATH}/split.csv").drop_duplicates("label").
+               set_index("label").group.sort_index().to_numpy())
+TRAIN_CONF = dict(epochs=60, freeze_epochs=5, warmp_epochs=5, patience=10, batch_size=16, weight_decay=0.05, num_workers=2)
+RUN_FOLDS = list(range(N_FOLDS))
+
 
 # SEED CONFIG
 SEED = 42
-random.seed(SEED)
-np.random.seed(SEED)
-torch.manual_seed(SEED)
+def seed_everything(seed = SEED)
+    random.seed(SEED)
+    np.random.seed(SEED)
+    torch.manual_seed(SEED)
+    torch.cuda.manual_seed_all(SEED)
 
 # Device Information
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+if DEVICE.type == "cuda":
+    AMP_DTYPE = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
+    print("GPU: ", torch.cuda.get_device_name(0), "| AMP Dtype: ", AMP_DTYPE)
+    torch.backends.cudnn.benchmark = True
+else:
+    AMP_DTYPE = torch.float32
+    print("WARNING: no GPU available, use CPU instead or switch to GPU before training")
 USE_PRETRAINED_MODEL = True
 EXP_DIR = f"{WORK_PATH}/experiments"
 MODEL_SPECS = {
@@ -53,16 +67,6 @@ MODEL_SPECS = {
     "retfound": dict(timm_name="vit_large_patch16_224", size=224, lr_backbone=3e-4, lr_head=1e-3,
                           layer_decay=0.65, drop_path=0.2)
 }
-
-def get_device_info():
-    if DEVICE.type == "cuda":
-        AMP_DTYPE = torch.bfloat16 if torch.cuda.get_device_capability()[0] >= 8 else torch.float16
-        print("GPU: ", torch.cuda.get_device_name(0), "| AMP Dtype: ", AMP_DTYPE)
-        torch.backends.cudnn.benchmark = True
-    else:
-        AMP_DTYPE = torch.float32
-        print("WARNING: no GPU available, use CPU instead or switch to GPU before training")
-    return AMP_DTYPE
 
 def get_autocast():
     return torch.autocast(device_type="cuda", dtype=get_device_info(), enabled=DEVICE.type == "cuda")
@@ -78,10 +82,10 @@ def hf_login():
         login(token=token, add_to_git_credential=False)
 
 
-
 # PLOT CONFIG
 BLUE, ORANGE, GREEN = "#2a78d6", "#eb6834", "#1baf7a"
 def set_config():
+    seed_everything(42)
     for d in (WORK_PATH, CACHE_PATH, FIGURE_PATH, DATA_EXTRACT, EXP_DIR):
         os.makedirs(d, exist_ok=True)
 

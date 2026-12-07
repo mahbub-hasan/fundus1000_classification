@@ -1,9 +1,20 @@
+import os
+from time import time
+import math
+
+import numpy as np
 import timm
 from huggingface_hub import hf_hub_download
 import torch
 import torch.nn as nn
+from sklearn.metrics import f1_score, recall_score, matthews_corrcoef, roc_auc_score
+from torch import autocast
 
-from config import CLASSES, USE_PRETRAINED_MODEL, MODEL_SPECS, hf_login
+from build_dataset import build_loader
+from loss_fn import _losses
+
+from config import CLASSES, USE_PRETRAINED_MODEL, MODEL_SPECS, hf_login, CLASS_GROUP, TRAIN_CONF, WORK_PATH, EXP_DIR, \
+    seed_everything, SEED, DEVICE, AMP_DTYPE
 
 
 def build_model(model_name, number_of_classes=39, pretrained=None):
@@ -27,11 +38,150 @@ def build_model(model_name, number_of_classes=39, pretrained=None):
     nn.init.trunc_normal_(model.head.weight, std=2e-5)
     return model
 
-def compute_accuracy(y, p):
-    pass
+def compute_metrics(y, p):
+    y = np.asarray(y)
+    pred = p.argmax(1)
+    K = p.shape[1]
+    present = np.unique(y)
 
-def quick_check():
-    for name in MODEL_SPECS:
-        m = build_model(name, pretrained=True)
-        print(f"{name:14s} {sum(p.numel() for p in m.parameters())/1e6:6.1f} M Parameters")
-        del m
+    f1 = f1_score(y, pred, labels=np.arange(K), average=None, zero_division=0)
+    rec = recall_score(y, pred, labels=present, average=None, zero_division=0)
+    aucs = [roc_auc_score(y == c, p[:, c]) for c in present if 0 < (y == c).sum() < len(y)]
+
+    m = {
+        "accuracy": float((pred == y).mean()),
+        "balanced_acc": float(rec.mean()),
+        "macro_f1": float(f1[present].mean()),
+        "mcc": float(matthews_corrcoef(y, pred)),
+        "macro_auc": float(np.mean(aucs)),
+        "top3_acc": float((np.argsort(-p, 1)[:, :3] == y[:, None]).any(1).mean())
+    }
+
+    for g in ("head", "medium", "tail"):
+        cls = [c for c in present if CLASS_GROUP[c] == g]
+        m[f"f1_{g}"] = float(f1[cls].mean()) if cls else float("nan")
+    return m
+
+def head_param_ids(model):
+    ids = {id(p) for p in model.get_classifier().parameter()}
+    if isinstance(getattr(model, "fc_norm", None), nn.LayerNorm):
+        ids |= {id(p) for p in model.fc_norm.parameters()}
+    return ids
+
+def param_groups(model, name, weight_decay):
+    _spacs = MODEL_SPECS[name]
+    _head_ids = head_param_ids(model) # extract model classification head ids
+    _num_layers = len(model.blocks)+1 if _spacs["layer_decay"] else None
+    groups = {}
+    for n, p in model.named_parameters():
+        is_head = id(p) in _head_ids
+        no_decay = p.ndim <= 1 or n in ("cls_token", "pos_embed")
+        if is_head:
+            lr = _spacs["lr_head"]
+        elif _spacs["layer_decay"]:
+            if n.startswith(("patch_embed", "cls_token", "pos_embed")):
+                layer = 0
+            elif n.startswith("blocks."):
+                layer = int(n.split(".")[1]) + 1
+            else:
+                layer = _num_layers
+            lr = _spacs["lr_backbone"] * _spacs["layer_decay"] ** (_num_layers - layer)
+        else:
+            lr = _spacs["lr_backbone"]
+        key = (is_head, round(lr, 12), no_decay)
+        g = groups.setdefault(key, {
+            "params": [],
+            "base_lr": lr,
+            "is_head": is_head,
+            "weight_decay": 0.0 if no_decay else weight_decay
+        })
+        g["params"].append(p)
+    return list(groups.values())
+
+@torch.no_grad()
+def predict_probs(model, loader, tta=True):
+    model.eval(); out = []
+    for x, _ in loader:
+        x = x.to(DEVICE, non_blocking=True)
+        views = [x, x.flip(3), x.flip(2)] if tta else [x]       # original, horizontal, vertical flip
+        with autocast():
+            p = sum(torch.softmax(model(v).float(), 1) for v in views) / len(views)
+        out.append(p.cpu())
+    return torch.cat(out).numpy()
+
+def lr_factor(epoch_pos, cfg):
+    # epoch_pos = fractional epoch. Returns (head factor, backbone factor)
+    fz, wu, E = cfg["freeze_epochs"], cfg["warmup_epochs"], cfg["epochs"]
+    if epoch_pos < fz:
+        return 1.0, 0.0
+    t = epoch_pos - fz
+    if t < wu:
+        f = (t + 1e-3) / wu
+    else:
+        f = 0.5 * (1 + math.cos(math.pi * min(1.0, (t - wu) / max(1, E - fz - wu))))
+    return f, f
+
+def train_fold(exp_name, cfg, fold, train_cfg=None):
+    train_configuration = dict(TRAIN_CONF, **(train_cfg or {}))
+
+    destination_to_save = f"{EXP_DIR}/{exp_name}"
+    os.makedirs(destination_to_save, exist_ok=True)
+
+    seed_everything(SEED + fold)
+
+    model_specs = MODEL_SPECS[cfg["model"]]
+    _loader = build_loader(fold, method=cfg["method"], size=model_specs["size"],
+                           batch_size=train_configuration["batch_size"],
+                           num_workers=train_configuration["num_workers"],
+                           sampler=cfg["sampler"], weight_mode="inv_sqrt")
+    _train_labels = _loader["frames"]["train"].label.to_numpy()
+
+    _model = build_model(cfg["model"]).to(DEVICE)
+    _criterion = _losses(cfg["loss"], _train_labels, _loader["class_weight"]).to(DEVICE)
+
+    groups = param_groups(_model, cfg["model"], train_configuration["weight_decay"])
+
+    opt = torch.optim.AdamW(groups, lr=1e-3)
+
+    scaler = torch.amp.GradScaler("cuda", enabled=DEVICE.type == "cuda" and AMP_DTYPE == torch.float16)
+    head_ids = head_param_ids(_model)
+
+    # stage-1: backbone frozen
+    for p in _model.parameters():
+        p.requires_grad = id(p) in head_ids
+
+    internal_validator_frame = _loader["frames"]["inner_valid"]
+    iv_y = internal_validator_frame.label.to_numpy()
+
+    best, best_state, best_epoch, bad, hist = (-1.0, float("inf")), None, -1, 0, []
+
+    steps = len(_loader["train"])
+    t0 = time()
+
+    for epoch in range(train_configuration["epochs"]):
+        if epoch == train_configuration["freeze_epochs"]:
+            for p in _model.parameters():
+                p.requires_grad = True
+        _model.train()
+        total = 0.0
+        n = 0.0
+        for it, (x,y) in enumerate(_loader["train"]):
+            # head factor, backbone factor
+            hf, bf = lr_factor(epoch+it/steps, train_configuration)
+            for g in opt.param_groups:
+                g["lr"] = g["base_lr"] * (hf if g["is_head"] else bf)
+            x = x.to(DEVICE, non_blocking=True)
+            y = y.to(DEVICE, non_blocking=True)
+
+            with autocast():
+                logits = _model(x)
+
+            loss = _criterion(logits.float(), y)
+            opt.zero_grad(set_to_none=True)
+            scaler.scale(loss).backward()
+            scaler.step(opt)
+            scaler.update()
+
+        pred_iv = predict_probs(_model, _loader["inner_valid"], tta=False)
+        iv_f1 = compute_metrics(iv_y, pred_iv)["macro_f1"]
+        iv_loss = float(-np.log(pred_iv[np.arange(len(iv_y)), iv_y] + 1e-8)).mean()
