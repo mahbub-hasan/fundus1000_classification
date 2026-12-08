@@ -1,12 +1,15 @@
 import os
 from time import time
-import math
+import math, json
 
+import gc
 import numpy as np
+import pandas as pd
 import timm
 from huggingface_hub import hf_hub_download
 import torch
 import torch.nn as nn
+from pandas.core import frame
 from sklearn.metrics import f1_score, recall_score, matthews_corrcoef, roc_auc_score
 from torch import autocast
 
@@ -121,11 +124,24 @@ def lr_factor(epoch_pos, cfg):
         f = 0.5 * (1 + math.cos(math.pi * min(1.0, (t - wu) / max(1, E - fz - wu))))
     return f, f
 
+
+def save_prob(f_pred, valid, pred_prob):
+    out = valid[["filepath", "label"]].copy()
+    if "fold" in valid:
+        out["fold"] = valid.fold.values
+    out = pd.concat([out.reset_index(drop=True),
+                     pd.DataFrame(pred_prob, columns=[f"p{c}" for c in range(pred_prob.shape[1])])], axis=1)
+    out.to_csv(f_pred, index=False)
+
+
 def train_fold(exp_name, cfg, fold, train_cfg=None):
     train_configuration = dict(TRAIN_CONF, **(train_cfg or {}))
 
     destination_to_save = f"{EXP_DIR}/{exp_name}"
     os.makedirs(destination_to_save, exist_ok=True)
+    f_pred = f"{destination_to_save}/fold{fold}_val_pred.csv"
+    f_ckpt = f"{destination_to_save}/fold{fold}.pt"
+    f_mat = f"{destination_to_save}/fold{fold}_metrics.json"
 
     seed_everything(SEED + fold)
 
@@ -181,7 +197,41 @@ def train_fold(exp_name, cfg, fold, train_cfg=None):
             scaler.scale(loss).backward()
             scaler.step(opt)
             scaler.update()
+            total += loss.item()*len(y)
+            n += len(y)
 
         pred_iv = predict_probs(_model, _loader["inner_valid"], tta=False)
         iv_f1 = compute_metrics(iv_y, pred_iv)["macro_f1"]
         iv_loss = float(-np.log(pred_iv[np.arange(len(iv_y)), iv_y] + 1e-8)).mean()
+        hist.append({
+            "epoch": epoch+1,
+            "train_loss": total/n,
+            "inner_val_loss": iv_loss,
+            "innter_val_macro_f1": iv_f1,
+            "minutes": (time() - t0)/60
+        })
+        print(f"  ep {epoch + 1:2d}  loss {total / n:.3f}  inner-val F1 {iv_f1:.3f}  ({(time() - t0) / 60:.1f} min)")
+        if epoch >= train_configuration["freeze_epochs"] -1:
+            if(iv_f1, -iv_loss) > best:
+                best, best_epoch, bad = (iv_f1, -iv_loss), epoch+1, 0
+                best_state = {k: v for k, v in _model.state_dict().items()}
+            else:
+                bad += 1
+                if bad >= train_configuration["patience"]:
+                    print(f"early stop: no improvement for {train_configuration['patience']} epochs")
+                    break
+
+    _model.load_state_dict(best_state)
+    valid = _loader["frames"]["valid"]
+    pred_prob = predict_probs(model=_model, loader=_loader["valid"], tta=True)
+    save_prob(f_pred, valid, pred_prob)
+    pd.DataFrame(hist).to_csv(f"{destination_to_save}/fold{fold}_history.csv", index=False)
+    mat = dict(compute_metrics(valid.label.to_numpy(), pred_prob), best_epoch=best_epoch,
+               epoch_run=len(hist), minutes=round((time()-t0)/60, 1))
+    if cfg["keep_ckpt"]:
+        torch.save({k: (v.half() if v.is_floating_point() else v) for k,v in best_state.items()}, f_ckpt)
+    json.dump(mat, open(f_mat, "w"), indent=1)
+    del _model, opt, best_state
+    gc.collect()
+    torch.cuda.empty_cache()
+    return mat
