@@ -4,11 +4,10 @@ import numpy as np
 import pandas as pd
 import torch
 import torch.nn as nn
-
-from pandas.core import frame
 from sklearn.metrics import f1_score, recall_score, matthews_corrcoef, roc_auc_score
 
 from config import CLASS_GROUP, MODEL_SPECS, DEVICE
+from torch import autocast
 
 
 def compute_metrics(y, p):

@@ -15,7 +15,7 @@ from build_dataset import build_loader
 from config import CLASSES, USE_PRETRAINED_MODEL, MODEL_SPECS, hf_login, TRAIN_CONF, EXP_DIR, \
     seed_everything, SEED, DEVICE, AMP_DTYPE
 from loss_fn import _losses
-from training_conf import param_groups, head_param_ids, lr_factor, predict_probs, compute_metrics, save_prob
+from training_fn import param_groups, head_param_ids, lr_factor, predict_probs, compute_metrics, save_prob
 
 
 def build_model(model_name, number_of_classes=39, pretrained=None):
