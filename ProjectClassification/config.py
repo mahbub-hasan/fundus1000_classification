@@ -42,7 +42,7 @@ RUN_FOLDS = list(range(N_FOLDS))
 
 # SEED CONFIG
 SEED = 42
-def seed_everything(seed = SEED)
+def seed_everything(seed = SEED):
     random.seed(SEED)
     np.random.seed(SEED)
     torch.manual_seed(SEED)
@@ -69,7 +69,7 @@ MODEL_SPECS = {
 }
 
 def get_autocast():
-    return torch.autocast(device_type="cuda", dtype=get_device_info(), enabled=DEVICE.type == "cuda")
+    return torch.autocast(device_type="cuda", dtype=AMP_DTYPE, enabled=DEVICE.type == "cuda")
 
 def hf_login():
     try:
