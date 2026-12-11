@@ -27,3 +27,20 @@ def summary_experiment(name):
     }
     json.dump(s, open(f"{d}/cv_summary.json", "w"), indent=1)
     return s
+
+
+def results_table(name=None):
+    rows = []
+    for name in (name or EXPERIMENTS):
+        f = f"{EXP_DIR}/{name}/cv_summary.json"
+        if not os.path.exists(f):
+            continue
+        s = json.load(open(f))
+        r = {
+            "experiment_name": name,
+            "folds": len(s["folds_done"])
+        }
+        for m in ["macro_f1","balanced_acc","mcc","macro_auc","f1_head","f1_medium","f1_tail"]:
+            r[m] = f"{s["mean"][m]:.3f ± {s["std"][m]:.3f}}" if len(s["fold_completed"])>1 else f"{s["mean"][m]:.3f}"
+        rows.append(r)
+    return pd.DataFrame(rows)
